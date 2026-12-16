@@ -8,7 +8,7 @@
   <style>
     :root {
       --bg: #f2f2f7; --card: #ffffff; --text: #1c1c1e; --muted: #8e8e93;
-      --line: #e5e5ea; --fill: #e9e9ee; --accent: #0a84ff; --star: #ff9f0a; --danger: #ff453a;
+      --line: #e5e5ea; --fill: #e9e9ee; --accent: #0a84ff; --danger: #ff453a;
     }
     @media (prefers-color-scheme: dark) {
       :root {
@@ -31,10 +31,27 @@
     h2 { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; margin: 28px 4px 8px; }
 
     .card { background: var(--card); border-radius: 20px; overflow: hidden; }
-    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
     .stat { background: var(--card); border-radius: 20px; padding: 14px 16px; }
     .stat b { display: block; font-size: 1.8rem; font-weight: 700; letter-spacing: -0.03em; }
     .stat span { color: var(--muted); font-size: .85rem; }
+
+    /* Calendario */
+    .calendar-box { padding: 12px; margin-top: 16px; }
+    .month { display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 10px; }
+    .month strong { font-size: 1.05rem; }
+    .month button { border: 0; background: transparent; color: var(--accent); font-size: 1.6rem; line-height: 1; cursor: pointer; padding: 0 10px; }
+    .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .weekday { text-align: center; color: var(--muted); font-size: .75rem; padding-bottom: 4px; }
+    .cell {
+      aspect-ratio: 1; border: 0; border-radius: 50%; background: transparent; color: var(--text);
+      font: inherit; font-size: .95rem; cursor: pointer; position: relative;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .cell.today { color: var(--accent); font-weight: 700; }
+    .cell.selected { background: var(--accent); color: #fff; }
+    .cell .dot { position: absolute; bottom: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
+    .cell.selected .dot { background: #fff; }
 
     .add { display: flex; gap: 10px; align-items: center; padding: 8px 8px 8px 16px; margin-top: 16px; }
     .add input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 1rem; }
@@ -47,8 +64,9 @@
     ul { list-style: none; margin: 0; padding: 0; }
     li { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); }
     li:first-child { border-top: 0; }
-    li span { flex: 1; overflow-wrap: anywhere; line-height: 1.3; }
-    li.done span { color: var(--muted); text-decoration: line-through; }
+    li span.text { flex: 1; overflow-wrap: anywhere; line-height: 1.3; }
+    li small { color: var(--muted); font-size: .8rem; }
+    li.done span.text { color: var(--muted); text-decoration: line-through; }
     li.empty { color: var(--muted); font-size: .95rem; justify-content: center; padding: 18px 16px; }
 
     input[type="checkbox"] {
@@ -60,10 +78,7 @@
     input[type="checkbox"]:checked::after { content: "✓"; color: #fff; font-size: 14px; font-weight: 700; }
 
     .icon { border: 0; background: transparent; cursor: pointer; font-size: 1.15rem; padding: 4px 6px; color: var(--muted); border-radius: 8px; }
-    .icon.on { color: var(--star); }
-    .icon:hover { background: var(--fill); }
-    .icon.delete:hover { color: var(--danger); }
-    .hint { color: var(--danger); font-size: .85rem; margin: 6px 4px 0; min-height: 1em; }
+    .icon:hover { background: var(--fill); color: var(--danger); }
 
     .chart { display: flex; align-items: flex-end; gap: 10px; height: 170px; padding: 16px 16px 12px; }
     .day { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; color: var(--muted); font-size: .75rem; }
@@ -71,6 +86,19 @@
     .bar.today { background: var(--accent); }
 
     .clear { display: block; margin: 24px auto 0; border: 0; background: transparent; color: var(--accent); font: inherit; cursor: pointer; }
+    .hidden { display: none; }
+
+    /* Animación de entrada */
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(14px); }
+      to   { opacity: 1; transform: none; }
+    }
+    main > * {
+      animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      main > * { animation: none; }
+    }
   </style>
 </head>
 <body>
@@ -81,31 +109,53 @@
     <section class="stats">
       <div class="stat"><b id="pending">0</b><span>Pending</span></div>
       <div class="stat"><b id="completed">0</b><span>Completed</span></div>
-      <div class="stat"><b id="topCount">0</b><span>Top 3</span></div>
     </section>
+
+    <div class="card calendar-box">
+      <div class="month">
+        <button id="prevMonth" aria-label="Previous month">‹</button>
+        <strong id="monthLabel"></strong>
+        <button id="nextMonth" aria-label="Next month">›</button>
+      </div>
+      <div class="grid" id="calendar"></div>
+    </div>
 
     <div class="card add">
       <input type="text" id="taskInput" placeholder="New task" maxlength="120">
       <button id="addButton" aria-label="Add task">+</button>
     </div>
 
-    <h2>Today's top 3</h2>
-    <div class="card"><ul id="topList"></ul></div>
-    <p class="hint" id="hint"></p>
+    <div id="overdueBox" class="hidden">
+      <h2>Overdue</h2>
+      <div class="card"><ul id="overdueList"></ul></div>
+    </div>
 
-    <h2>Other tasks</h2>
-    <div class="card"><ul id="otherList"></ul></div>
+    <h2 id="dayTitle"></h2>
+    <div class="card"><ul id="dayList"></ul></div>
 
     <h2>Performance</h2>
     <div class="card"><div class="chart" id="chart"></div></div>
 
-    <button class="clear" id="clearButton">Clear completed</button>
+    <button class="clear" id="clearButton">Clear completed on this day</button>
   </main>
 
   <script>
     const byId = id => document.getElementById(id);
     const input = byId("taskInput");
+
+    // Convierte una fecha en texto "2026-12-15" (así se pueden comparar)
+    function key(date) {
+      const month = String(date.getMonth() + 1).padStart(2, "0");
+      const day = String(date.getDate()).padStart(2, "0");
+      return date.getFullYear() + "-" + month + "-" + day;
+    }
+
+    const todayKey = key(new Date());
     let tasks = JSON.parse(localStorage.getItem("tasks")) || [];
+    tasks.forEach(task => { if (!task.date) task.date = todayKey; }); // tareas antiguas = hoy
+    let selected = todayKey;
+    let view = new Date();
+    view.setDate(1);
 
     byId("date").textContent = new Date().toLocaleDateString("en-US", {
       weekday: "long", month: "long", day: "numeric"
@@ -116,33 +166,9 @@
       render();
     }
 
-    function showHint(message) {
-      byId("hint").textContent = message;
-      setTimeout(() => { byId("hint").textContent = ""; }, 2500);
-    }
+    function dateFromKey(k) { return new Date(k + "T00:00:00"); }
 
-    function makeIcon(label, className, action) {
-      const button = document.createElement("button");
-      button.className = "icon " + className;
-      button.textContent = label;
-      button.onclick = action;
-      return button;
-    }
-
-    function fillList(listId, items, emptyText) {
-      const list = byId(listId);
-      list.innerHTML = "";
-      if (items.length === 0) {
-        const empty = document.createElement("li");
-        empty.className = "empty";
-        empty.textContent = emptyText;
-        list.append(empty);
-        return;
-      }
-      items.forEach(task => list.append(buildItem(task)));
-    }
-
-    function buildItem(task) {
+    function buildItem(task, showDate) {
       const item = document.createElement("li");
       if (task.done) item.className = "done";
 
@@ -156,34 +182,97 @@
       };
 
       const text = document.createElement("span");
+      text.className = "text";
       text.textContent = task.text;
 
-      const star = makeIcon(task.top ? "★" : "☆", task.top ? "on" : "", function () {
-        if (!task.top && tasks.filter(t => t.top).length >= 3) {
-          showHint("You can only have 3 top tasks.");
-          return;
-        }
-        task.top = !task.top;
-        update();
-      });
+      item.append(check, text);
 
-      const remove = makeIcon("✕", "delete", function () {
+      if (showDate) {
+        const label = document.createElement("small");
+        label.textContent = dateFromKey(task.date).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+        item.append(label);
+      }
+
+      const remove = document.createElement("button");
+      remove.className = "icon";
+      remove.textContent = "✕";
+      remove.onclick = function () {
         tasks = tasks.filter(t => t !== task);
         update();
-      });
-
-      item.append(check, text, star, remove);
+      };
+      item.append(remove);
       return item;
     }
 
+    function fillList(listId, items, emptyText, showDate) {
+      const list = byId(listId);
+      list.innerHTML = "";
+      if (items.length === 0) {
+        const empty = document.createElement("li");
+        empty.className = "empty";
+        empty.textContent = emptyText;
+        list.append(empty);
+        return;
+      }
+      items.forEach(task => list.append(buildItem(task, showDate)));
+    }
+
+    function renderCalendar() {
+      byId("monthLabel").textContent = view.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+      const grid = byId("calendar");
+      grid.innerHTML = "";
+
+      ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].forEach(name => {
+        const head = document.createElement("div");
+        head.className = "weekday";
+        head.textContent = name;
+        grid.append(head);
+      });
+
+      const year = view.getFullYear();
+      const month = view.getMonth();
+      const offset = (new Date(year, month, 1).getDay() + 6) % 7; // la semana empieza en lunes
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+      for (let i = 0; i < offset; i++) grid.append(document.createElement("div"));
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const k = key(new Date(year, month, day));
+        const cell = document.createElement("button");
+        cell.className = "cell";
+        if (k === todayKey) cell.classList.add("today");
+        if (k === selected) cell.classList.add("selected");
+        cell.textContent = day;
+
+        if (tasks.some(t => t.date === k && !t.done)) {
+          const dot = document.createElement("i");
+          dot.className = "dot";
+          cell.append(dot);
+        }
+
+        cell.onclick = function () {
+          selected = k;
+          render();
+        };
+        grid.append(cell);
+      }
+    }
+
     function render() {
-      fillList("topList", tasks.filter(t => t.top), "Star a task to add it here.");
-      fillList("otherList", tasks.filter(t => !t.top), "No tasks yet. Add your first one above.");
+      renderCalendar();
+
+      const overdue = tasks.filter(t => t.date < todayKey && !t.done);
+      byId("overdueBox").classList.toggle("hidden", overdue.length === 0);
+      fillList("overdueList", overdue, "", true);
+
+      byId("dayTitle").textContent = selected === todayKey
+        ? "Today"
+        : dateFromKey(selected).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+      fillList("dayList", tasks.filter(t => t.date === selected), "No tasks for this day.", false);
 
       const done = tasks.filter(t => t.done).length;
       byId("pending").textContent = tasks.length - done;
       byId("completed").textContent = done;
-      byId("topCount").textContent = tasks.filter(t => t.top).length;
     }
 
     function record(task) {
@@ -221,20 +310,29 @@
     function addTask() {
       const text = input.value.trim();
       if (text === "") return;
-      tasks.push({ text: text, done: false, top: false });
+      tasks.push({ text: text, done: false, date: selected });
       input.value = "";
       update();
     }
 
     byId("addButton").onclick = addTask;
     input.onkeydown = event => { if (event.key === "Enter") addTask(); };
+
+    byId("prevMonth").onclick = () => { view.setMonth(view.getMonth() - 1); renderCalendar(); };
+    byId("nextMonth").onclick = () => { view.setMonth(view.getMonth() + 1); renderCalendar(); };
+
     byId("clearButton").onclick = () => {
-      tasks = tasks.filter(t => !t.done);
+      tasks = tasks.filter(t => !(t.done && t.date === selected));
       update();
     };
 
     render();
     drawChart();
+
+    // Animación de entrada: cada bloque empieza un poco después del anterior
+    document.querySelectorAll("main > *").forEach(function (element, index) {
+      element.style.animationDelay = index * 60 + "ms";
+    });
   </script>
 </body>
 </html>
